@@ -494,3 +494,157 @@ function appendMessage(text, className) {
         }
     </script>
 </
+    <script>
+  (() => {
+    const btn = document.getElementById("ofojero-voice-btn");
+    const panel = document.getElementById("ofojero-voice-panel");
+    const statusEl = document.getElementById("ofojero-status");
+    const stopBtn = document.getElementById("ofojero-stop-btn");
+
+    const SpeechRecognition =
+      window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    let recognition = null;
+    let isListening = false;
+
+    function pickVoice() {
+      const voices = window.speechSynthesis?.getVoices?.() || [];
+      return (
+        voices.find((v) => v.lang.toLowerCase().startsWith("az")) ||
+        voices.find((v) => v.lang.toLowerCase().startsWith("tr")) ||
+        voices[0] ||
+        null
+      );
+    }
+
+    function speakSmooth(text, onDone) {
+      if (!("speechSynthesis" in window)) {
+        if (onDone) onDone();
+        return;
+      }
+      window.speechSynthesis.cancel();
+
+      const chunks = String(text)
+        .split(/(?<=[.!?])\s+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      let i = 0;
+      btn.classList.add("is-speaking");
+
+      const next = () => {
+        if (i >= chunks.length) {
+          btn.classList.remove("is-speaking");
+          if (onDone) onDone();
+          return;
+        }
+        const utter = new SpeechSynthesisUtterance(chunks[i]);
+        const voice = pickVoice();
+        if (voice) utter.voice = voice;
+        utter.rate = 0.98;
+        utter.pitch = 1.02;
+        utter.onend = () => {
+          i += 1;
+          next();
+        };
+        utter.onerror = () => {
+          btn.classList.remove("is-speaking");
+          if (onDone) onDone();
+        };
+        window.speechSynthesis.speak(utter);
+      };
+      next();
+    }
+
+    async function askAndTalk(userText) {
+      panel.hidden = false;
+      statusEl.textContent = "Düşünürəm...";
+
+      try {
+        // Səhifəndəki mövcud getGeminiResponse funksiyasından istifadə edir
+        const reply =
+          typeof getGeminiResponse === "function"
+            ? await getGeminiResponse(userText)
+            : "Salam! Mən Ofojeroyam, necə kömək edə bilərəm?";
+
+        statusEl.textContent = reply;
+        speakSmooth(reply, () => {
+          statusEl.textContent = "Hazırdır — yenə bas və danış.";
+        });
+      } catch (e) {
+        statusEl.textContent = "Cavab alınarkən xəta baş verdi.";
+      }
+    }
+
+    function startListening() {
+      if (!SpeechRecognition) {
+        panel.hidden = false;
+        const selected = window.getSelection()?.toString().trim();
+        const fallback =
+          selected ||
+          "Salam! Bu brauzer mikrofonu dəstəkləmir, amma mətni səlis oxuya bilirəm.";
+        statusEl.textContent = fallback;
+        speakSmooth(fallback);
+        return;
+      }
+
+      window.speechSynthesis?.cancel();
+      recognition = new SpeechRecognition();
+      recognition.lang = "az-AZ";
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+
+      isListening = true;
+      panel.hidden = false;
+      btn.classList.add("is-speaking");
+      statusEl.textContent = "Dinləyirəm... danış.";
+
+      recognition.onresult = (event) => {
+        const heard = event.results?.[0]?.[0]?.transcript?.trim();
+        isListening = false;
+        btn.classList.remove("is-speaking");
+        if (heard) {
+          askAndTalk(heard);
+        } else {
+          statusEl.textContent = "Səs eşidilmədi, yenidən bas.";
+        }
+      };
+
+      recognition.onerror = () => {
+        isListening = false;
+        btn.classList.remove("is-speaking");
+        statusEl.textContent = "Mikrofon icazəsini yoxla və yenə bas.";
+      };
+
+      recognition.onend = () => {
+        if (isListening) {
+          isListening = false;
+          btn.classList.remove("is-speaking");
+        }
+      };
+
+      recognition.start();
+    }
+
+    btn.addEventListener("click", () => {
+      if (isListening && recognition) {
+        recognition.stop();
+        isListening = false;
+        btn.classList.remove("is-speaking");
+        statusEl.textContent = "Dayandırıldı.";
+        return;
+      }
+      startListening();
+    });
+
+    stopBtn.addEventListener("click", () => {
+      if (recognition) {
+        try { recognition.stop(); } catch (_) {}
+      }
+      isListening = false;
+      window.speechSynthesis?.cancel();
+      btn.classList.remove("is-speaking");
+      panel.hidden = true;
+    });
+  })();
+</script>
