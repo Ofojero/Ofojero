@@ -492,9 +492,32 @@ function appendMessage(text, className) {
                 saveHistory();
             }, 300);
         }
-    </script>
-</
-  <script>
+   <script>
+(() => {
+  const btn = document.getElementById("ofojero-voice-btn");
+  const panel = document.getElementById("ofojero-voice-panel");
+  const statusEl = document.getElementById("ofojero-status");
+  const stopBtn = document.getElementById("ofojero-stop-btn");
+  if (!btn || !panel || !statusEl || !stopBtn) return;
+
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let recognition = null;
+  let isListening = false;
+
+  function pickVoice() {
+    const voices = window.speechSynthesis?.getVoices?.() || [];
+    return voices.find(v => v.lang.toLowerCase().startsWith("az"))
+      || voices.find(v => v.lang.toLowerCase().startsWith("tr"))
+      || voices[0] || null;
+  }
+
+  function speakSmooth(text, onDone) {
+    if (!("speechSynthesis" in window)) { onDone?.(); return; }
+    window.speechSynthesis.cancel();
+    const chunks = String(text).split(/(?<=[.!?])\s+/).map(s => s.trim()).filter(Boolean);
+    let i = 0;
+    btn.classList.add("is-speaking");
+    const next = () => {
       if (i >= chunks.length) { btn.classList.remove("is-speaking"); onDone?.(); return; }
       const u = new SpeechSynthesisUtterance(chunks[i]);
       const v = pickVoice();
